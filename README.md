@@ -31,7 +31,7 @@ Context Shot is currently implemented for macOS only. The app is split into shar
 1. Press the capture shortcut. On macOS it defaults to <kbd>Shift</kbd>+<kbd>Command</kbd>+<kbd>4</kbd>, replacing the built-in area screenshot.
 2. Drag the crosshair to select part of the screen.
 3. Highlight what matters with a rectangle or circle in red, green or blue.
-4. Add a comment to the highlight.
+4. Type a comment for the highlight. Captures start with the rectangle-with-comment tool; pick another default in Settings.
 5. Press <kbd>Return</kbd>. The capture is saved to your Desktop, and a thumbnail appears in the bottom-right corner: drag it into any app to drop the file there, or click it to open it.
 
 macOS uses <kbd>Shift</kbd>+<kbd>Command</kbd>+<kbd>4</kbd> for its own screenshots, so turn that off in **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**, or pick another shortcut. Settings shows a reminder while the two clash. The first capture asks for the **Screen Recording** permission.
@@ -40,12 +40,13 @@ macOS uses <kbd>Shift</kbd>+<kbd>Command</kbd>+<kbd>4</kbd> for its own screensh
 
 | Key or action | Does |
 | --- | --- |
-| Drag inside the selection | Draw a highlight, then type its comment |
+| Drag inside the selection | Draw a highlight; with a comment tool, type its comment |
 | Click without dragging | Add a comment on its own, without a highlight; drag its bubble to move it |
-| <kbd>R</kbd> / <kbd>O</kbd> | Rectangle / circle |
+| <kbd>R</kbd> / <kbd>O</kbd> | Rectangle / circle with comment |
+| <kbd>Shift</kbd>+<kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>O</kbd> | Rectangle / circle without comment |
 | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Red / green / blue |
 | Click a highlight's outline | Select it, to move it, resize it from its handles or change its shape and color |
-| Double-click a highlight, or click its comment | Edit the comment |
+| Double-click a highlight, or click its comment | Edit or add the comment |
 | <kbd>Delete</kbd> | Remove the selected highlight |
 | <kbd>Tab</kbd> | Finish typing a comment |
 | <kbd>Return</kbd> | Save |
@@ -57,6 +58,7 @@ Open **Settings…** from the app's menu bar or tray icon to change:
 
 - where captures are saved
 - the file format (PNG or JPEG) and the JPEG quality
+- the default tool each capture starts with
 - the capture shortcut
 - whether the app starts at login
 

@@ -19,7 +19,7 @@ from Foundation import NSObject
 from PyObjCTools import AppHelper
 
 from context_shot import __version__
-from context_shot.core.annotations import Color, Shape
+from context_shot.core.annotations import Color
 from context_shot.core.naming import capture_filename, unique_path
 from context_shot.core.settings import Settings, SettingsStore, Shortcut
 from context_shot.platforms.macos import export, keys, system, thumbnail
@@ -112,17 +112,17 @@ class ContextShotApp:
             return
         self.session = CaptureSession(
             shots,
-            self.settings.shape,
+            self.settings.default_tool,
             self.settings.color,
-            self._on_style_change,
+            self._on_color_change,
             self._on_session_finished,
         )
         self.menubar.set_active(True)
         self.session.show()
 
-    def _on_style_change(self, shape: Shape, color: Color) -> None:
-        if (shape, color) != (self.settings.shape, self.settings.color):
-            self.update_settings(shape=shape, color=color)
+    def _on_color_change(self, color: Color) -> None:
+        if color != self.settings.color:
+            self.update_settings(color=color)
 
     def _on_session_finished(self, result: CaptureResult | None) -> None:
         self.session = None

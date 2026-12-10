@@ -21,6 +21,7 @@ from AppKit import (
     NSEvent,
     NSEventModifierFlagCommand,
     NSEventModifierFlagControl,
+    NSEventModifierFlagShift,
     NSFont,
     NSFontAttributeName,
     NSForegroundColorAttributeName,
@@ -57,6 +58,7 @@ from context_shot.core.annotations import (
     Color,
     Highlight,
     Shape,
+    Tool,
     hit_handle,
     hit_outline,
     resize,
@@ -202,14 +204,14 @@ class CaptureSession:
     def __init__(
         self,
         shots: list[DisplayShot],
-        shape: Shape,
+        tool: Tool,
         color: Color,
-        on_style_change: Callable[[Shape, Color], None],
+        on_color_change: Callable[[Color], None],
         on_finish: Callable[[CaptureResult | None], None],
     ) -> None:
-        self.shape = shape
+        self.tool = tool
         self.color = color
-        self._on_style_change = on_style_change
+        self._on_color_change = on_color_change
         self._on_finish = on_finish
         self.state = "selecting"
         self.windows: list[Any] = []
@@ -496,7 +498,7 @@ class CaptureSession:
         if kind == "draw":
             rect = Rect.from_points(start, local)
             if h is None and max(rect.width, rect.height) > 3:
-                h = Highlight(self.shape, self.color, rect)
+                h = Highlight(self.tool.shape, self.color, rect)
                 self.highlights.append(h)
                 self.selected = h
                 self.selected_by_click = False
@@ -538,7 +540,7 @@ class CaptureSession:
             if h.rect.width < MIN_HIGHLIGHT or h.rect.height < MIN_HIGHLIGHT:
                 self.highlights.remove(h)
                 self.selected = None
-            else:
+            elif self.tool.with_comment:
                 self.begin_editing(h)
         elif kind == "draw" and self.click_adds_note:
             self._add_note(start)
@@ -548,7 +550,7 @@ class CaptureSession:
 
     def _add_note(self, at: Point) -> None:
         """A comment without a highlight, where the user clicked."""
-        h = Highlight(self.shape, self.color, Rect(at.x, at.y, 0, 0), note=True)
+        h = Highlight(self.tool.shape, self.color, Rect(at.x, at.y, 0, 0), note=True)
         self.highlights.append(h)
         self.selected = h
         self.selected_by_click = False
@@ -610,10 +612,11 @@ class CaptureSession:
         ):
             return False
         char = (event.charactersIgnoringModifiers() or "").lower()
+        with_comment = not event.modifierFlags() & NSEventModifierFlagShift
         if char == "r":
-            self.set_shape(Shape.RECTANGLE)
+            self.set_tool(Tool.of(Shape.RECTANGLE, with_comment))
         elif char in ("o", "c"):
-            self.set_shape(Shape.CIRCLE)
+            self.set_tool(Tool.of(Shape.CIRCLE, with_comment))
         elif char in ("1", "2", "3"):
             self.set_color([Color.RED, Color.GREEN, Color.BLUE][int(char) - 1])
         else:
@@ -634,8 +637,8 @@ class CaptureSession:
         self.views = [view]
         view.window().invalidateCursorRectsForView_(view)
 
-        self.toolbar = Toolbar(self.set_shape, self.set_color, self.cancel, self.save)
-        self.toolbar.select(self.shape, self.color)
+        self.toolbar = Toolbar(self.set_tool, self.set_color, self.cancel, self.save)
+        self.toolbar.select(self.tool, self.color)
         self.toolbar.place(selection, self._view_bounds(view))
         view.addSubview_(self.toolbar.view)
         view.window().makeFirstResponder_(view)
@@ -644,21 +647,23 @@ class CaptureSession:
     def _select(self, h: Highlight) -> None:
         self.selected = h
         self.selected_by_click = True
-        self.shape, self.color = h.shape, h.color
+        self.tool = Tool.of(h.shape, self.tool.with_comment)
+        self.color = h.color
         if self.toolbar is not None:
-            self.toolbar.select(h.shape, h.color)
+            self.toolbar.select(self.tool, self.color)
 
     def _restyle_target(self) -> Highlight | None:
-        """The highlight a shape or color change applies to, if any."""
+        """The highlight a tool or color change applies to, if any."""
         h = self.selected
         if h is not None and (self.selected_by_click or self.editing is h):
             return h
         return None
 
-    def set_shape(self, shape: Shape) -> None:
-        self.shape = shape
+    def set_tool(self, tool: Tool) -> None:
+        """The tool for the next drag. A clicked highlight takes its shape."""
+        self.tool = tool
         if (h := self._restyle_target()) is not None:
-            h.shape = shape
+            h.shape = tool.shape
         self._style_changed()
 
     def set_color(self, color: Color) -> None:
@@ -668,11 +673,11 @@ class CaptureSession:
             if self.field is not None and self.editing is h:
                 self.field.setTextColor_(ns_color(color.hex))
         self._style_changed()
+        self._on_color_change(color)
 
     def _style_changed(self) -> None:
         if self.toolbar is not None:
-            self.toolbar.select(self.shape, self.color)
-        self._on_style_change(self.shape, self.color)
+            self.toolbar.select(self.tool, self.color)
         if self.view is not None and self.field is None:
             self.view.window().makeFirstResponder_(self.view)
         self._redraw()

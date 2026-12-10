@@ -1,4 +1,4 @@
-"""The annotation toolbar: shape, color, Cancel and Save."""
+"""The annotation toolbar: tool, color, Cancel and Save."""
 
 from collections.abc import Callable
 from typing import Any
@@ -11,6 +11,10 @@ from AppKit import (
     NSBox,
     NSBoxSeparator,
     NSButton,
+    NSColor,
+    NSFont,
+    NSFontAttributeName,
+    NSForegroundColorAttributeName,
     NSImage,
     NSSegmentedControl,
     NSSegmentSwitchTrackingSelectOne,
@@ -21,17 +25,57 @@ from AppKit import (
     NSVisualEffectStateActive,
     NSVisualEffectView,
 )
-from Foundation import NSObject
+from Foundation import NSObject, NSString
 
-from context_shot.core.annotations import Color, Shape
+from context_shot.core.annotations import Color, Shape, Tool
 from context_shot.core.geometry import Rect
 from context_shot.platforms.macos.drawing import BRAND_BLUE, ns_color
 
-SHAPES = [Shape.RECTANGLE, Shape.CIRCLE]
+TOOLS = [Tool.RECTANGLE_COMMENT, Tool.CIRCLE_COMMENT, Tool.RECTANGLE, Tool.CIRCLE]
 COLORS = [Color.RED, Color.GREEN, Color.BLUE]
-_SHAPE_SYMBOLS = {Shape.RECTANGLE: "rectangle", Shape.CIRCLE: "circle"}
-_SHAPE_HINTS = {Shape.RECTANGLE: "Rectangle (R)", Shape.CIRCLE: "Circle (O)"}
+TOOL_KEYS = {
+    Tool.RECTANGLE_COMMENT: "R",
+    Tool.CIRCLE_COMMENT: "O",
+    Tool.RECTANGLE: "⇧R",
+    Tool.CIRCLE: "⇧O",
+}
 MARGIN = 10.0
+
+
+def tool_icon(tool: Tool, size: float = 18.0) -> Any:
+    """A rectangle or circle outline; comment tools show "abc" inside it.
+    A template image, so it follows the control's light or dark text color."""
+    width = size * 1.35 if tool.shape is Shape.RECTANGLE else size
+
+    def draw(rect):
+        NSColor.blackColor().set()
+        box = ((1, 1), (width - 2, size - 2))
+        if tool.shape is Shape.RECTANGLE:
+            path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                box, 2.5, 2.5
+            )
+        else:
+            path = NSBezierPath.bezierPathWithOvalInRect_(box)
+        path.setLineWidth_(1.6)
+        path.stroke()
+        if tool.with_comment:
+            text_scale = 0.4 if tool.shape is Shape.RECTANGLE else 0.34
+            font = NSFont.systemFontOfSize_weight_(size * text_scale, 0.3)
+            attrs = {
+                NSFontAttributeName: font,
+                NSForegroundColorAttributeName: NSColor.blackColor(),
+            }
+            text = NSString.stringWithString_("abc")
+            tw, th = text.sizeWithAttributes_(attrs)
+            text.drawAtPoint_withAttributes_(
+                ((width - tw) / 2, (size - th) / 2 + 0.5), attrs
+            )
+        return True
+
+    image = NSImage.imageWithSize_flipped_drawingHandler_((width, size), False, draw)
+    image.setTemplate_(True)
+    image.setAccessibilityDescription_(tool.label)
+    return image
 
 
 def _color_dot(color: Color) -> Any:
@@ -53,8 +97,8 @@ class _ToolbarTarget(NSObject):
         self.toolbar = toolbar
         return self
 
-    def shapeChanged_(self, sender):
-        self.toolbar.on_shape(SHAPES[sender.selectedSegment()])
+    def toolChanged_(self, sender):
+        self.toolbar.on_tool(TOOLS[sender.selectedSegment()])
 
     def colorChanged_(self, sender):
         self.toolbar.on_color(COLORS[sender.selectedSegment()])
@@ -69,33 +113,27 @@ class _ToolbarTarget(NSObject):
 class Toolbar:
     def __init__(
         self,
-        on_shape: Callable[[Shape], None],
+        on_tool: Callable[[Tool], None],
         on_color: Callable[[Color], None],
         on_cancel: Callable[[], None],
         on_save: Callable[[], None],
     ) -> None:
-        self.on_shape = on_shape
+        self.on_tool = on_tool
         self.on_color = on_color
         self.on_cancel = on_cancel
         self.on_save = on_save
         self._target = _ToolbarTarget.alloc().initWithToolbar_(self)
 
-        shape_images = [
-            NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-                _SHAPE_SYMBOLS[s], s.value.capitalize()
-            )
-            for s in SHAPES
-        ]
-        self.shapes = (
+        self.tools = (
             NSSegmentedControl.segmentedControlWithImages_trackingMode_target_action_(  # noqa: E501
-                shape_images,
+                [tool_icon(t) for t in TOOLS],
                 NSSegmentSwitchTrackingSelectOne,
                 self._target,
-                "shapeChanged:",
+                "toolChanged:",
             )
         )
-        for i, s in enumerate(SHAPES):
-            self.shapes.setToolTip_forSegment_(_SHAPE_HINTS[s], i)
+        for i, t in enumerate(TOOLS):
+            self.tools.setToolTip_forSegment_(f"{t.label} ({TOOL_KEYS[t]})", i)
 
         self.colors = (
             NSSegmentedControl.segmentedControlWithImages_trackingMode_target_action_(  # noqa: E501
@@ -120,11 +158,11 @@ class Toolbar:
         save.setBezelColor_(ns_color(BRAND_BLUE))
         save.setToolTip_("Save (Return)")
 
-        for control in (self.shapes, self.colors, cancel, save):
+        for control in (self.tools, self.colors, cancel, save):
             control.setRefusesFirstResponder_(True)
 
         stack = NSStackView.stackViewWithViews_(
-            [self.shapes, self.colors, separator, cancel, save]
+            [self.tools, self.colors, separator, cancel, save]
         )
         stack.setOrientation_(NSUserInterfaceLayoutOrientationHorizontal)
         stack.setSpacing_(8)
@@ -149,8 +187,8 @@ class Toolbar:
         f = self.view.frame()
         return float(f.size.width), float(f.size.height)
 
-    def select(self, shape: Shape, color: Color) -> None:
-        self.shapes.setSelectedSegment_(SHAPES.index(shape))
+    def select(self, tool: Tool, color: Color) -> None:
+        self.tools.setSelectedSegment_(TOOLS.index(tool))
         self.colors.setSelectedSegment_(COLORS.index(color))
 
     def place(self, selection: Rect, bounds: Rect) -> None:
