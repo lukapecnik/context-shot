@@ -572,6 +572,14 @@ class CaptureSession:
             ):
                 NSCursor.arrowCursor().set()
                 return
+        if self.field is not None:
+            f = self.field.frame()
+            if (
+                f.origin.x <= p.x <= f.origin.x + f.size.width
+                and f.origin.y <= p.y <= f.origin.y + f.size.height
+            ):
+                NSCursor.IBeamCursor().set()
+                return
         local = Point(p.x - self.selection.x, p.y - self.selection.y)
         if (
             self.selected is not None
@@ -724,6 +732,9 @@ class CaptureSession:
         self._layout_field()
         self.view.addSubview_(field)
         self.view.window().makeFirstResponder_(field)
+        # Focusing selects all the text; put the caret at the end instead.
+        if (editor := field.currentEditor()) is not None:
+            editor.setSelectedRange_((len(field.stringValue()), 0))
         self._redraw()
 
     def _layout_field(self) -> None:
