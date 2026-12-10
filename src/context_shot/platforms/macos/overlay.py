@@ -12,6 +12,7 @@ from typing import Any
 
 import objc
 from AppKit import (
+    NSApplicationDidBecomeActiveNotification,
     NSBackingStoreBuffered,
     NSBezierPath,
     NSColor,
@@ -39,10 +40,18 @@ from AppKit import (
     NSWindowCollectionBehaviorFullScreenAuxiliary,
     NSWindowCollectionBehaviorIgnoresCycle,
     NSWindowCollectionBehaviorStationary,
+    NSWindowDidBecomeKeyNotification,
     NSWindowStyleMaskBorderless,
     NSZeroRect,
 )
-from Foundation import NSAffineTransform, NSMakeRect, NSObject, NSString
+from Foundation import (
+    NSAffineTransform,
+    NSMakeRect,
+    NSNotificationCenter,
+    NSObject,
+    NSString,
+)
+from PyObjCTools import AppHelper
 
 from context_shot.core.annotations import (
     Color,
@@ -71,6 +80,8 @@ from context_shot.platforms.macos.toolbar import Toolbar
 MIN_SELECTION = 5.0  # smaller drags are treated as a click and ignored
 MIN_HIGHLIGHT = 8.0
 OUTLINE_TOLERANCE = 7.0
+SELECTING_DIM = 0.15  # while choosing an area
+ANNOTATING_DIM = 0.45  # outside the selection while annotating
 
 
 @dataclass
@@ -127,6 +138,12 @@ class OverlayView(NSView):
 
     def acceptsFirstMouse_(self, event):
         return True
+
+    def resetCursorRects(self):
+        # AppKit applies these itself when the window becomes key, so the
+        # crosshair shows without waiting for the mouse to move.
+        if self.session.state == "selecting":
+            self.addCursorRect_cursor_(self.bounds(), NSCursor.crosshairCursor())
 
     def drawRect_(self, dirty):
         self.screenshot.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(
@@ -197,6 +214,7 @@ class CaptureSession:
         self.state = "selecting"
         self.windows: list[Any] = []
         self.views: list[Any] = []
+        self._observers: list[Any] = []
 
         # Selecting.
         self.drag_view: Any = None
@@ -263,9 +281,44 @@ class CaptureSession:
                 key_window = window
         key_window.makeKeyAndOrderFront_(None)
         key_window.makeFirstResponder_(key_window.contentView())
+        self._show_crosshair_when_active()
+
+    def _show_crosshair_when_active(self) -> None:
+        """Only the active app can change the cursor, and activation finishes a
+        moment after the shortcut. Set the crosshair when the app becomes active
+        or an overlay becomes key, and a few times early on as a fallback."""
+        center = NSNotificationCenter.defaultCenter()
+
+        def on_change(_notification):
+            self._apply_crosshair()
+
+        self._observers = [
+            center.addObserverForName_object_queue_usingBlock_(
+                NSApplicationDidBecomeActiveNotification, None, None, on_change
+            ),
+            center.addObserverForName_object_queue_usingBlock_(
+                NSWindowDidBecomeKeyNotification, None, None, on_change
+            ),
+        ]
+        self._apply_crosshair()
+        for delay in (0.05, 0.15, 0.3, 0.5):
+            AppHelper.callLater(delay, self._apply_crosshair)
+
+    def _apply_crosshair(self) -> None:
+        if self.state != "selecting" or not self.windows:
+            return
+        for window in self.windows:
+            window.invalidateCursorRectsForView_(window.contentView())
         NSCursor.crosshairCursor().set()
 
+    def _remove_observers(self) -> None:
+        center = NSNotificationCenter.defaultCenter()
+        for token in self._observers:
+            center.removeObserver_(token)
+        self._observers = []
+
     def _close(self) -> None:
+        self._remove_observers()
         self.end_editing()
         for window in self.windows:
             window.orderOut_(None)
@@ -297,12 +350,21 @@ class CaptureSession:
             self._draw_annotating(view)
 
     def _draw_selecting(self, view: Any) -> None:
-        if view is not self.drag_view or self.drag_start is None:
+        """A light dim over the whole screen, so it is clear a capture has
+        started. The area being selected shows at full brightness."""
+        dragging = view is self.drag_view and self.drag_start is not None
+        rect = (
+            Rect.from_points(self.drag_start, self.drag_current) if dragging else None
+        )
+        dim = NSBezierPath.bezierPathWithRect_(_ns_rect(self._view_bounds(view)))
+        if rect is not None:
+            dim.appendBezierPathWithRect_(_ns_rect(rect))
+            dim.setWindingRule_(1)  # even-odd: everything except the selection
+        NSColor.colorWithWhite_alpha_(0, SELECTING_DIM).setFill()
+        dim.fill()
+        if rect is None:
             return
-        rect = Rect.from_points(self.drag_start, self.drag_current)
-        NSColor.colorWithWhite_alpha_(1, 0.18).setFill()
-        NSBezierPath.fillRect_(_ns_rect(rect))
-        NSColor.colorWithWhite_alpha_(0.4, 0.9).setStroke()
+        NSColor.colorWithWhite_alpha_(1, 0.9).setStroke()
         border = NSBezierPath.bezierPathWithRect_(_ns_rect(rect.inset(0.5, 0.5)))
         border.setLineWidth_(1)
         border.stroke()
@@ -334,7 +396,7 @@ class CaptureSession:
         dim = NSBezierPath.bezierPathWithRect_(_ns_rect(bounds))
         dim.appendBezierPathWithRect_(_ns_rect(sel))
         dim.setWindingRule_(1)  # even-odd: everything except the selection
-        NSColor.colorWithWhite_alpha_(0, 0.45).setFill()
+        NSColor.colorWithWhite_alpha_(0, ANNOTATING_DIM).setFill()
         dim.fill()
         NSColor.colorWithWhite_alpha_(1, 0.9).setStroke()
         border = NSBezierPath.bezierPathWithRect_(_ns_rect(sel.inset(-0.5, -0.5)))
@@ -570,6 +632,7 @@ class CaptureSession:
                 window.close()
                 self.windows.remove(window)
         self.views = [view]
+        view.window().invalidateCursorRectsForView_(view)
 
         self.toolbar = Toolbar(self.set_shape, self.set_color, self.cancel, self.save)
         self.toolbar.select(self.shape, self.color)
