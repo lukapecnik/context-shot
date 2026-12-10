@@ -47,7 +47,20 @@ uv sync                    # install dependencies
 uv run context-shot        # run the app
 uv run ruff check .        # lint
 uv run ruff format .       # format
+uv run pytest              # test
 ```
+
+## Building the macOS app
+
+```bash
+packaging/macos/build.sh
+```
+
+This builds `dist/Context Shot.app` with PyInstaller, signs it and packs it into `dist/Context-Shot-<version>.dmg`. Open the DMG and drag **Context Shot** to **Applications** to install it.
+
+The script signs with the first "Developer ID Application" or "Apple Development" certificate in your keychain. To pick one, copy `packaging/macos/build.env.example` to `packaging/macos/build.env` (not committed) and set `CODESIGN_IDENTITY` to a name or hash from `security find-identity -v -p codesigning`. Do this if you have more than one certificate, because macOS ties the Screen Recording permission to the certificate. Without a certificate it signs ad-hoc, and macOS then asks for the Screen Recording permission again after every build.
+
+An app signed with an Apple Development certificate runs on your own Mac. To share it with others, sign it with a Developer ID certificate and notarize it, which needs a paid Apple Developer account.
 
 ## Project layout
 
@@ -58,6 +71,8 @@ src/context_shot/
   platforms/
     base.py         the platform API each platform implements
     macos/          the macOS implementation and its icons
+packaging/
+  macos/            PyInstaller spec, entitlements and build script for the app and DMG
 docs/PRD.md         product requirements
 ```
 

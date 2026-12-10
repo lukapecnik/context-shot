@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
+packaging/macos/build.env
 
 # Build output (packages and the .app bundle)
 build/
