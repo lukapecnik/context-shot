@@ -647,7 +647,7 @@ class CaptureSession:
     def _select(self, h: Highlight) -> None:
         self.selected = h
         self.selected_by_click = True
-        self.tool = Tool.of(h.shape, self.tool.with_comment)
+        self.tool = Tool.of(h.shape, h.note or bool(h.comment))
         self.color = h.color
         if self.toolbar is not None:
             self.toolbar.select(self.tool, self.color)
@@ -660,10 +660,18 @@ class CaptureSession:
         return None
 
     def set_tool(self, tool: Tool) -> None:
-        """The tool for the next drag. A clicked highlight takes its shape."""
+        """The tool for the next drag. The highlight being edited or a clicked
+        one takes its shape, and gains or loses its comment to match."""
         self.tool = tool
-        if (h := self._restyle_target()) is not None:
+        h = self._restyle_target()
+        if h is not None and not h.note:
             h.shape = tool.shape
+            if tool.with_comment and self.editing is not h:
+                self.begin_editing(h)
+            elif not tool.with_comment:
+                if self.editing is h:
+                    self.end_editing()
+                h.comment = ""
         self._style_changed()
 
     def set_color(self, color: Color) -> None:
@@ -687,6 +695,10 @@ class CaptureSession:
     def begin_editing(self, h: Highlight) -> None:
         self.end_editing()
         self.editing = h
+        if not h.note and not self.tool.with_comment:
+            self.tool = Tool.of(h.shape, True)
+            if self.toolbar is not None:
+                self.toolbar.select(self.tool, self.color)
         field = NSTextField.alloc().initWithFrame_(NSZeroRect)
         field.setStringValue_(h.comment)
         field.setPlaceholderString_(PLACEHOLDER)
