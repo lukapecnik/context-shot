@@ -6,7 +6,13 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    # macOS platform layer (src/context_shot/platforms/macos/). Installed only on macOS.
+    "pyobjc-framework-Cocoa>=13.1; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=13.1; sys_platform == 'darwin'",
+    "pyobjc-framework-ScreenCaptureKit>=13.1; sys_platform == 'darwin'",
+    "pyobjc-framework-ServiceManagement>=13.1; sys_platform == 'darwin'",
+]
 
 [project.scripts]
 context-shot = "context_shot.app:main"
@@ -17,6 +23,8 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "pyinstaller>=6.22.3",
+    "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
 
