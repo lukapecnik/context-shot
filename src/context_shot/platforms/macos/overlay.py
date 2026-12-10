@@ -232,6 +232,9 @@ class CaptureSession:
         # highlight is selected too, but changing the shape or color then means
         # "for the next one", unless its comment is still being edited.
         self.selected_by_click = False
+        # Comments of highlights switched to a plain tool, by id(highlight), so
+        # switching back to a comment tool restores them.
+        self._hidden_comments: dict[int, str] = {}
         self.drag: tuple | None = None
         self.click_adds_note = False
         self.editing: Highlight | None = None
@@ -666,11 +669,16 @@ class CaptureSession:
         h = self._restyle_target()
         if h is not None and not h.note:
             h.shape = tool.shape
+            # Keep it the target, so switching back applies to it too.
+            self.selected_by_click = True
             if tool.with_comment and self.editing is not h:
+                h.comment = h.comment or self._hidden_comments.pop(id(h), "")
                 self.begin_editing(h)
             elif not tool.with_comment:
                 if self.editing is h:
                     self.end_editing()
+                if h.comment:
+                    self._hidden_comments[id(h)] = h.comment
                 h.comment = ""
         self._style_changed()
 
