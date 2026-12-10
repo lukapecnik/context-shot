@@ -61,6 +61,7 @@ People who regularly take screenshots to show something to someone else, such as
 - The comment is visually connected to its highlight and uses the same color.
 - The comment is part of the saved image.
 - Comments are optional: the user can confirm without writing one.
+- Clicking without dragging adds a comment on its own, without a highlight: just the bubble, where the user clicked, in the current color. It can be moved by dragging it. An empty one disappears.
 
 ### 4. Confirm and save
 
@@ -68,7 +69,7 @@ People who regularly take screenshots to show something to someone else, such as
 - One obvious action confirms and saves: a button, or the Return key as the default.
 - The capture is saved to the configured folder, Desktop by default.
 - File names include the date and time, similar to native screenshots, so they sort naturally.
-- A short, unobtrusive confirmation tells the user the capture was saved.
+- After saving, a thumbnail of the capture appears in the bottom-right corner of the screen, like the native screenshot tool. Dragging it drops the saved file into another app (for example a chat in the browser); clicking it opens the file. It disappears by itself after a few seconds, but stays while the pointer is over it.
 
 ### 5. Menu bar app
 
