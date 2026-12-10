@@ -163,6 +163,69 @@ def loop_points(rect: Rect, segments: int = 120) -> list[Point]:
     return points
 
 
+def _rounded_rect_point(
+    rect: Rect, radius: float, s: float
+) -> tuple[float, float, float, float]:
+    """The point at arc length s along a rounded rect, going clockwise (y down)
+    from the top-left end of the top edge, and its outward normal."""
+    x0, y0, x1, y1 = rect.x, rect.y, rect.right, rect.bottom
+    r = radius
+    w, h = rect.width - 2 * r, rect.height - 2 * r
+    arc = math.pi * r / 2
+    # Each part: straight edges as (length, start, direction, normal), corners
+    # as (length, center, start angle).
+    parts = [
+        ("line", w, (x0 + r, y0), (1, 0), (0, -1)),
+        ("arc", arc, (x1 - r, y0 + r), -math.pi / 2),
+        ("line", h, (x1, y0 + r), (0, 1), (1, 0)),
+        ("arc", arc, (x1 - r, y1 - r), 0.0),
+        ("line", w, (x1 - r, y1), (-1, 0), (0, 1)),
+        ("arc", arc, (x0 + r, y1 - r), math.pi / 2),
+        ("line", h, (x0, y1 - r), (0, -1), (-1, 0)),
+        ("arc", arc, (x0 + r, y0 + r), math.pi),
+    ]
+    total = sum(part[1] for part in parts)
+    s %= total
+    for part in parts:
+        length = part[1]
+        if s <= length or part is parts[-1]:
+            if part[0] == "line":
+                (sx, sy), (dx, dy), normal = part[2], part[3], part[4]
+                return sx + dx * s, sy + dy * s, normal[0], normal[1]
+            (cx, cy), a0 = part[2], part[3]
+            a = a0 + (s / r if r else 0.0)
+            nx, ny = math.cos(a), math.sin(a)
+            return cx + r * nx, cy + r * ny, nx, ny
+        s -= length
+    raise AssertionError("unreachable")
+
+
+def box_points(
+    rect: Rect, corner_radius: float = 10.0, segments: int = 160
+) -> list[Point]:
+    """A hand-drawn box around rect, the rectangle twin of loop_points.
+
+    One stroke goes clockwise from near the top-left corner, round the rect and
+    a little past where it started. It starts slightly outside the edge and
+    ends slightly inside, so the ends overlap, and it wobbles a little. It has
+    no randomness, so the same rect always gives the same box.
+    """
+    r = max(0.0, min(corner_radius, rect.width / 3, rect.height / 3))
+    perimeter = 2 * (rect.width + rect.height - 4 * r) + 2 * math.pi * r
+    short = min(rect.width, rect.height)
+    drift = min(4.0, 0.06 * short)  # how far outside it starts and inside it ends
+    wobble = min(1.5, 0.015 * short)
+    start = 0.12 * max(rect.width - 2 * r, 0)
+    sweep = perimeter * 1.1
+    points = []
+    for i in range(segments + 1):
+        t = i / segments
+        x, y, nx, ny = _rounded_rect_point(rect, r, start + sweep * t)
+        out = drift * (1 - 2 * t) + wobble * math.sin(2 * math.pi * 3 * t + 0.7)
+        points.append(Point(x + nx * out, y + ny * out))
+    return points
+
+
 TailSide = Literal["up", "down"]
 
 

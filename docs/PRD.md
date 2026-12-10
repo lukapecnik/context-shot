@@ -54,7 +54,7 @@ People who regularly take screenshots to show something to someone else, such as
   - **Rectangle with comment** (the default) and **circle with comment**: after drawing, the comment field opens right away. Their toolbar icons show "abc" inside the shape.
   - **Rectangle** and **circle**: just the highlight, no comment field. A comment can still be added later.
   - Switching tool while typing a highlight's comment, or with a highlight selected, applies to that highlight: a plain tool hides its comment, and a comment tool opens the comment field again with the earlier text.
-- Circles are drawn as a hand-drawn loop, like circling something with a pen.
+- Highlights look hand-drawn, like marking something with a pen: circles as a loop, rectangles as one stroke around the area. Both overlap a little where they start and end.
 - Three colors: **red**, **green** and **blue**. Custom colors are not supported.
 - The tool and color can be switched quickly with a click or a single key, without opening any menus: R and O for the comment tools, Shift+R and Shift+O for the plain ones, 1, 2 and 3 for the colors.
 - Every capture starts with the default tool chosen in Settings. Switching during a capture only affects that capture. The last used color is remembered for the next capture.
