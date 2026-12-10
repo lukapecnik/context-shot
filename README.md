@@ -8,6 +8,11 @@
   Capture part of the screen, highlight what matters and add a comment, all in one step.
 </p>
 
+<p align="center">
+  <a href="https://github.com/lukapecnik/context-shot/actions/workflows/ci.yml"><img src="https://github.com/lukapecnik/context-shot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Flukapecnik%2Fcontext-shot%2Fmain%2Fpyproject.toml" alt="Python version"></a>
+</p>
+
 ---
 
 Context Shot is a small desktop app for area screenshots. After you select part of the screen, you can circle or box the important part and explain it, so the screenshot carries its own context when you share it.
@@ -66,6 +71,8 @@ uv run ruff check .        # lint
 uv run ruff format .       # format
 uv run pytest              # test
 ```
+
+`main` is protected: every change goes through a pull request, and the [CI workflow](.github/workflows/ci.yml) (lint, format check and tests) must pass before it can be merged. CI also runs on every merge to `main`.
 
 ## Building the macOS app
 
