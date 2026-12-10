@@ -70,3 +70,7 @@ docs/PRD.md         product requirements
 Shared behavior belongs in `core/`, so each platform only provides what is specific to its OS. The platform API is still small and will grow as features are built.
 
 See [docs/PRD.md](docs/PRD.md) for the full product requirements.
+
+## License
+
+[MIT](LICENSE)
