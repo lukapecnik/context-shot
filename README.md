@@ -27,7 +27,24 @@ Context Shot is currently implemented for macOS only. The app is split into shar
 2. Drag the crosshair to select part of the screen.
 3. Highlight what matters with a rectangle or circle in red, green or blue.
 4. Add a comment to the highlight.
-5. Press <kbd>Return</kbd>. The capture is saved to your Desktop.
+5. Press <kbd>Return</kbd>. The capture is saved to your Desktop, and a thumbnail appears in the bottom-right corner: drag it into any app to drop the file there, or click it to open it.
+
+macOS uses <kbd>Shift</kbd>+<kbd>Command</kbd>+<kbd>4</kbd> for its own screenshots, so turn that off in **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**, or pick another shortcut. Settings shows a reminder while the two clash. The first capture asks for the **Screen Recording** permission.
+
+### While annotating
+
+| Key or action | Does |
+| --- | --- |
+| Drag inside the selection | Draw a highlight, then type its comment |
+| Click without dragging | Add a comment on its own, without a highlight; drag its bubble to move it |
+| <kbd>R</kbd> / <kbd>O</kbd> | Rectangle / circle |
+| <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Red / green / blue |
+| Click a highlight's outline | Select it, to move it, resize it from its handles or change its shape and color |
+| Double-click a highlight, or click its comment | Edit the comment |
+| <kbd>Delete</kbd> | Remove the selected highlight |
+| <kbd>Tab</kbd> | Finish typing a comment |
+| <kbd>Return</kbd> | Save |
+| <kbd>Esc</kbd> | Cancel without saving |
 
 ## Settings
 
@@ -67,10 +84,14 @@ An app signed with an Apple Development certificate runs on your own Mac. To sha
 ```
 src/context_shot/
   app.py            entry point, picks the platform for the current OS
-  core/             shared logic, the same on every OS
+  core/             shared logic, the same on every OS: settings, annotation
+                    geometry, file names
   platforms/
     base.py         the platform API each platform implements
-    macos/          the macOS implementation and its icons
+    macos/          the macOS implementation (PyObjC) and its icons:
+                    app.py (menu bar app), overlay.py (selection and annotation),
+                    drawing.py and export.py (rendering), thumbnail.py, hotkey.py,
+                    settings_window.py
 packaging/
   macos/            PyInstaller spec, entitlements and build script for the app and DMG
 docs/PRD.md         product requirements
