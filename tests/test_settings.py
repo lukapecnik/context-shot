@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from context_shot.core.annotations import Color, Shape
+from context_shot.core.annotations import Color, Tool
 from context_shot.core.naming import capture_filename, unique_path
 from context_shot.core.settings import (
     DEFAULT_SHORTCUT,
@@ -18,7 +18,7 @@ def test_defaults_from_prd(tmp_path: Path):
     assert settings.save_dir == tmp_path / "Desktop"
     assert settings.file_format is FileFormat.PNG
     assert settings.shortcut == Shortcut("4", frozenset({"shift", "command"}))
-    assert settings.shape is Shape.RECTANGLE
+    assert settings.default_tool is Tool.RECTANGLE_COMMENT
     assert settings.color is Color.RED
 
 
@@ -29,7 +29,7 @@ def test_round_trip(tmp_path: Path):
         file_format=FileFormat.JPEG,
         jpeg_quality=70,
         shortcut=Shortcut("F5", frozenset({"control", "option"})),
-        shape=Shape.CIRCLE,
+        default_tool=Tool.CIRCLE,
         color=Color.BLUE,
     )
     store.save(settings)
@@ -75,3 +75,11 @@ def test_unique_path(tmp_path: Path):
     (tmp_path / "a.png").touch()
     (tmp_path / "a (2).png").touch()
     assert unique_path(tmp_path, "a.png") == tmp_path / "a (3).png"
+
+
+def test_old_shape_setting_is_ignored(tmp_path: Path):
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"shape": "circle", "color": "green"}))
+    settings = SettingsStore(path, tmp_path).load()
+    assert settings.default_tool is Tool.RECTANGLE_COMMENT
+    assert settings.color is Color.GREEN

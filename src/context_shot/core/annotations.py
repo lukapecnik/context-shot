@@ -16,6 +16,36 @@ class Shape(StrEnum):
     CIRCLE = "circle"
 
 
+class Tool(StrEnum):
+    """What a drag draws: a shape, and whether typing a comment starts after it."""
+
+    RECTANGLE_COMMENT = "rectangle-comment"
+    CIRCLE_COMMENT = "circle-comment"
+    RECTANGLE = "rectangle"
+    CIRCLE = "circle"
+
+    @property
+    def shape(self) -> Shape:
+        if self in (Tool.RECTANGLE, Tool.RECTANGLE_COMMENT):
+            return Shape.RECTANGLE
+        return Shape.CIRCLE
+
+    @property
+    def with_comment(self) -> bool:
+        return self in (Tool.RECTANGLE_COMMENT, Tool.CIRCLE_COMMENT)
+
+    @property
+    def label(self) -> str:
+        name = self.shape.value.capitalize()
+        return f"{name} with comment" if self.with_comment else name
+
+    @classmethod
+    def of(cls, shape: Shape, with_comment: bool) -> Tool:
+        if shape is Shape.RECTANGLE:
+            return cls.RECTANGLE_COMMENT if with_comment else cls.RECTANGLE
+        return cls.CIRCLE_COMMENT if with_comment else cls.CIRCLE
+
+
 class Color(StrEnum):
     RED = "red"
     GREEN = "green"

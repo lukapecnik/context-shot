@@ -8,7 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from context_shot.core.annotations import Color, Shape
+from context_shot.core.annotations import Color, Tool
 
 
 class FileFormat(StrEnum):
@@ -56,8 +56,9 @@ class Settings:
     file_format: FileFormat = FileFormat.PNG
     jpeg_quality: int = DEFAULT_JPEG_QUALITY  # 1 to 100
     shortcut: Shortcut = DEFAULT_SHORTCUT
-    # The last used shape and color, remembered for the next capture.
-    shape: Shape = Shape.RECTANGLE
+    # Every capture starts with this tool; it can be switched during a capture.
+    default_tool: Tool = Tool.RECTANGLE_COMMENT
+    # The last used color, remembered for the next capture.
     color: Color = Color.RED
 
     def with_changes(self, **changes: Any) -> Settings:
@@ -69,7 +70,7 @@ class Settings:
             "file_format": self.file_format.value,
             "jpeg_quality": self.jpeg_quality,
             "shortcut": self.shortcut.to_dict(),
-            "shape": self.shape.value,
+            "default_tool": self.default_tool.value,
             "color": self.color.value,
         }
 
@@ -82,7 +83,7 @@ class Settings:
             "file_format": FileFormat,
             "jpeg_quality": lambda v: min(max(int(v), 1), 100),
             "shortcut": Shortcut.from_dict,
-            "shape": Shape,
+            "default_tool": Tool,
             "color": Color,
         }
         changes = {}

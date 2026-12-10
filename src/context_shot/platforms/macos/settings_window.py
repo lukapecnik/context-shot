@@ -33,6 +33,7 @@ from Foundation import NSURL, NSObject
 
 from context_shot.core.settings import FileFormat, Settings, Shortcut
 from context_shot.platforms.macos import keys, system
+from context_shot.platforms.macos.toolbar import TOOLS, tool_icon
 
 FORMATS = [FileFormat.PNG, FileFormat.JPEG]
 CONTENT_WIDTH = 300.0
@@ -143,6 +144,9 @@ class _SettingsTarget(NSObject):
     def formatChanged_(self, sender):
         self.owner.format_changed()
 
+    def toolChanged_(self, sender):
+        self.owner.tool_changed()
+
     def qualityChanged_(self, sender):
         self.owner.quality_changed()
 
@@ -181,6 +185,15 @@ class SettingsWindow:
         self.format_popup.addItemsWithTitles_(["PNG", "JPEG"])
         self.format_popup.setTarget_(self._target)
         self.format_popup.setAction_("formatChanged:")
+
+        self.tool_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+            ((0, 0), (220, 25)), False
+        )
+        for tool in TOOLS:
+            self.tool_popup.addItemWithTitle_(tool.label)
+            self.tool_popup.lastItem().setImage_(tool_icon(tool, 14))
+        self.tool_popup.setTarget_(self._target)
+        self.tool_popup.setAction_("toolChanged:")
 
         self.quality_slider = NSSlider.sliderWithValue_minValue_maxValue_target_action_(
             85, 10, 100, self._target, "qualityChanged:"
@@ -236,6 +249,7 @@ class SettingsWindow:
                     NSTextField.labelWithString_("JPEG quality:"),
                     _row(self.quality_slider, self.quality_label),
                 ],
+                [NSTextField.labelWithString_("Default tool:"), self.tool_popup],
                 [NSTextField.labelWithString_("Capture shortcut:"), self.recorder],
                 [empty(), self.conflict_box],
                 [empty(), self.hotkey_error],
@@ -247,7 +261,7 @@ class SettingsWindow:
         grid.setColumnSpacing_(8)
         grid.columnAtIndex_(0).setXPlacement_(NSGridCellPlacementTrailing)
         grid.setRowAlignment_(NSGridRowAlignmentFirstBaseline)
-        grid.rowAtIndex_(6).setTopPadding_(8)
+        grid.rowAtIndex_(7).setTopPadding_(8)
         self.grid = grid
         grid.setTranslatesAutoresizingMaskIntoConstraints_(False)
 
@@ -291,6 +305,7 @@ class SettingsWindow:
         self.folder_label.setStringValue_(_abbreviate(s.save_dir))
         self.folder_label.setToolTip_(str(s.save_dir))
         self.format_popup.selectItemAtIndex_(FORMATS.index(s.file_format))
+        self.tool_popup.selectItemAtIndex_(TOOLS.index(s.default_tool))
         self.quality_slider.setIntValue_(s.jpeg_quality)
         self.quality_label.setStringValue_(f"{s.jpeg_quality}%")
         jpeg = s.file_format is FileFormat.JPEG
@@ -301,12 +316,12 @@ class SettingsWindow:
         if not self.recorder.recording:
             self.recorder.show(s.shortcut)
 
-        self.grid.rowAtIndex_(4).setHidden_(
+        self.grid.rowAtIndex_(5).setHidden_(
             not system.native_screenshot_conflict(s.shortcut)
         )
         error = self.app.hotkey_error
         self.hotkey_error.setStringValue_(error or "")
-        self.grid.rowAtIndex_(5).setHidden_(not error)
+        self.grid.rowAtIndex_(6).setHidden_(not error)
 
         if system.is_bundled():
             self.login_checkbox.setEnabled_(True)
@@ -315,13 +330,13 @@ class SettingsWindow:
                 if system.login_item_enabled()
                 else NSControlStateValueOff
             )
-            self.grid.rowAtIndex_(7).setHidden_(True)
+            self.grid.rowAtIndex_(8).setHidden_(True)
         else:
             self.login_checkbox.setEnabled_(False)
             self.login_note.setStringValue_(
                 "Available in the installed app, not when running from source."
             )
-            self.grid.rowAtIndex_(7).setHidden_(False)
+            self.grid.rowAtIndex_(8).setHidden_(False)
 
     # Actions
 
@@ -345,6 +360,10 @@ class SettingsWindow:
         fmt = FORMATS[self.format_popup.indexOfSelectedItem()]
         self.app.update_settings(file_format=fmt)
         self.refresh()
+
+    def tool_changed(self) -> None:
+        tool = TOOLS[self.tool_popup.indexOfSelectedItem()]
+        self.app.update_settings(default_tool=tool)
 
     def quality_changed(self) -> None:
         quality = int(round(self.quality_slider.doubleValue()))

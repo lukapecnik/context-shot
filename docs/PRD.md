@@ -31,33 +31,42 @@ People who regularly take screenshots to show something to someone else, such as
 ## User flow
 
 1. The user presses the capture shortcut (Shift+Command+4 by default) or picks **Capture Area** from the menu bar.
-2. The cursor becomes a crosshair, just like the native tool. The user drags to select a part of the screen. Pressing Escape cancels.
+2. The cursor becomes a crosshair right away, just like the native tool, and the screen dims slightly to show that a capture has started. The user drags to select a part of the screen. Pressing Escape cancels.
 3. The selected area opens in annotation mode.
-4. The user picks a shape (rectangle or circle) and a color, then draws a highlight around the part that matters.
-5. The user adds a comment to the highlight.
+4. The capture starts with the default tool, rectangle with comment unless the user changed it in Settings. The user can switch tool and color, then draws a highlight around the part that matters.
+5. With a comment tool, the user types the comment for the highlight right away.
 6. The user confirms, and the capture, with its highlights and comment, is saved to the chosen folder (Desktop by default).
 
 ## Features
 
 ### 1. Area capture
 
-- Crosshair selection that looks and feels like the native Shift+Command+4.
+- Crosshair selection that looks and feels like the native Shift+Command+4. The crosshair shows as soon as the capture starts, without moving the mouse.
+- The screen is frozen when the capture starts, so the selection is exactly what gets saved.
+- The screen dims slightly while selecting; the area being dragged shows at full brightness, with its size in pixels next to the cursor.
 - Click and drag to select any rectangular area of the screen.
 - Works on every connected display.
 - Escape cancels at any point without saving anything.
 
 ### 2. Highlighting
 
-- Two shapes: **rectangle** and **circle**.
+- Four tools:
+  - **Rectangle with comment** (the default) and **circle with comment**: after drawing, the comment field opens right away. Their toolbar icons show "abc" inside the shape.
+  - **Rectangle** and **circle**: just the highlight, no comment field. A comment can still be added later.
+  - Switching tool while typing a highlight's comment, or with a highlight selected, applies to that highlight: a plain tool hides its comment, and a comment tool opens the comment field again with the earlier text.
+- Circles are drawn as a hand-drawn loop, like circling something with a pen.
 - Three colors: **red**, **green** and **blue**. Custom colors are not supported.
-- The shape and color can be switched quickly with a click or a single key, without opening any menus.
-- The last used shape and color are remembered for the next capture.
-- A highlight can be moved, resized or removed before confirming.
+- The tool and color can be switched quickly with a click or a single key, without opening any menus: R and O for the comment tools, Shift+R and Shift+O for the plain ones, 1, 2 and 3 for the colors.
+- Every capture starts with the default tool chosen in Settings. Switching during a capture only affects that capture. The last used color is remembered for the next capture.
+- The area outside the selection is dimmed while annotating, and a small toolbar next to the selection holds the tools, colors, Cancel and Save.
+- Clicking a highlight's outline selects it. A selected highlight can be moved, resized from its handles, switched to another shape or color, or removed with Delete.
 - More than one highlight can be added to a capture.
 
 ### 3. Comments
 
-- After drawing a highlight, the user can immediately type a comment for it.
+- After drawing a highlight with a comment tool, the user can immediately type a comment for it.
+- Double-clicking a highlight, or clicking its comment, edits the comment. This also adds a comment to a highlight drawn without one.
+- Return saves the capture while typing; Tab finishes the comment.
 - The comment is visually connected to its highlight and uses the same color.
 - The comment is part of the saved image.
 - Comments are optional: the user can confirm without writing one.
@@ -87,9 +96,12 @@ A simple settings window opened from the menu bar:
 - **Save location:** choose the folder where captures are saved (default: Desktop).
 - **File format:** PNG (default) or JPEG.
 - **JPEG quality:** adjustable when JPEG is selected, with a sensible default so most users never need to change it.
+- **Default tool:** the tool every capture starts with. The default is rectangle with comment.
 - **Capture shortcut:** record any key combination. The default is Shift+Command+4.
-- **Replace native screenshot shortcut:** if the user keeps Shift+Command+4, the app explains clearly that the built-in macOS shortcut has to be turned off and helps them do it.
+- **Replace native screenshot shortcut:** if the user keeps Shift+Command+4, the app explains clearly that the built-in macOS shortcut has to be turned off and helps them do it: Settings shows a note while the two clash, with a button that opens the macOS keyboard shortcut settings.
 - **Launch at login:** on or off.
+
+On first launch the settings window opens, so the user sees where captures go and which shortcut to use. The first capture asks for the macOS Screen Recording permission.
 
 ## Success criteria
 

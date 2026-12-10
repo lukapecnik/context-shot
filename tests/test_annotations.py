@@ -3,6 +3,7 @@ import math
 from context_shot.core.annotations import (
     Color,
     Shape,
+    Tool,
     hex_to_rgb,
     hit_handle,
     hit_outline,
@@ -109,3 +110,14 @@ def test_note_bubble_moves_inside_bounds():
     bounds = Rect(0, 0, 400, 300)
     assert place_note(Point(350, 290), 120, 40, bounds).rect == Rect(280, 260, 120, 40)
     assert place_note(Point(0, 0), 900, 40, bounds).rect.width == 400
+
+
+def test_tools_combine_shape_and_comment():
+
+    assert Tool.RECTANGLE_COMMENT.shape is Shape.RECTANGLE
+    assert Tool.RECTANGLE_COMMENT.with_comment
+    assert not Tool.CIRCLE.with_comment
+    assert Tool.CIRCLE.label == "Circle"
+    assert Tool.CIRCLE_COMMENT.label == "Circle with comment"
+    for tool in Tool:
+        assert Tool.of(tool.shape, tool.with_comment) is tool

@@ -12,6 +12,7 @@ from typing import Any
 
 import objc
 from AppKit import (
+    NSApplicationDidBecomeActiveNotification,
     NSBackingStoreBuffered,
     NSBezierPath,
     NSColor,
@@ -20,6 +21,7 @@ from AppKit import (
     NSEvent,
     NSEventModifierFlagCommand,
     NSEventModifierFlagControl,
+    NSEventModifierFlagShift,
     NSFont,
     NSFontAttributeName,
     NSForegroundColorAttributeName,
@@ -39,15 +41,24 @@ from AppKit import (
     NSWindowCollectionBehaviorFullScreenAuxiliary,
     NSWindowCollectionBehaviorIgnoresCycle,
     NSWindowCollectionBehaviorStationary,
+    NSWindowDidBecomeKeyNotification,
     NSWindowStyleMaskBorderless,
     NSZeroRect,
 )
-from Foundation import NSAffineTransform, NSMakeRect, NSObject, NSString
+from Foundation import (
+    NSAffineTransform,
+    NSMakeRect,
+    NSNotificationCenter,
+    NSObject,
+    NSString,
+)
+from PyObjCTools import AppHelper
 
 from context_shot.core.annotations import (
     Color,
     Highlight,
     Shape,
+    Tool,
     hit_handle,
     hit_outline,
     resize,
@@ -71,6 +82,8 @@ from context_shot.platforms.macos.toolbar import Toolbar
 MIN_SELECTION = 5.0  # smaller drags are treated as a click and ignored
 MIN_HIGHLIGHT = 8.0
 OUTLINE_TOLERANCE = 7.0
+SELECTING_DIM = 0.15  # while choosing an area
+ANNOTATING_DIM = 0.45  # outside the selection while annotating
 
 
 @dataclass
@@ -127,6 +140,12 @@ class OverlayView(NSView):
 
     def acceptsFirstMouse_(self, event):
         return True
+
+    def resetCursorRects(self):
+        # AppKit applies these itself when the window becomes key, so the
+        # crosshair shows without waiting for the mouse to move.
+        if self.session.state == "selecting":
+            self.addCursorRect_cursor_(self.bounds(), NSCursor.crosshairCursor())
 
     def drawRect_(self, dirty):
         self.screenshot.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(
@@ -185,18 +204,19 @@ class CaptureSession:
     def __init__(
         self,
         shots: list[DisplayShot],
-        shape: Shape,
+        tool: Tool,
         color: Color,
-        on_style_change: Callable[[Shape, Color], None],
+        on_color_change: Callable[[Color], None],
         on_finish: Callable[[CaptureResult | None], None],
     ) -> None:
-        self.shape = shape
+        self.tool = tool
         self.color = color
-        self._on_style_change = on_style_change
+        self._on_color_change = on_color_change
         self._on_finish = on_finish
         self.state = "selecting"
         self.windows: list[Any] = []
         self.views: list[Any] = []
+        self._observers: list[Any] = []
 
         # Selecting.
         self.drag_view: Any = None
@@ -212,6 +232,9 @@ class CaptureSession:
         # highlight is selected too, but changing the shape or color then means
         # "for the next one", unless its comment is still being edited.
         self.selected_by_click = False
+        # Comments of highlights switched to a plain tool, by id(highlight), so
+        # switching back to a comment tool restores them.
+        self._hidden_comments: dict[int, str] = {}
         self.drag: tuple | None = None
         self.click_adds_note = False
         self.editing: Highlight | None = None
@@ -263,9 +286,44 @@ class CaptureSession:
                 key_window = window
         key_window.makeKeyAndOrderFront_(None)
         key_window.makeFirstResponder_(key_window.contentView())
+        self._show_crosshair_when_active()
+
+    def _show_crosshair_when_active(self) -> None:
+        """Only the active app can change the cursor, and activation finishes a
+        moment after the shortcut. Set the crosshair when the app becomes active
+        or an overlay becomes key, and a few times early on as a fallback."""
+        center = NSNotificationCenter.defaultCenter()
+
+        def on_change(_notification):
+            self._apply_crosshair()
+
+        self._observers = [
+            center.addObserverForName_object_queue_usingBlock_(
+                NSApplicationDidBecomeActiveNotification, None, None, on_change
+            ),
+            center.addObserverForName_object_queue_usingBlock_(
+                NSWindowDidBecomeKeyNotification, None, None, on_change
+            ),
+        ]
+        self._apply_crosshair()
+        for delay in (0.05, 0.15, 0.3, 0.5):
+            AppHelper.callLater(delay, self._apply_crosshair)
+
+    def _apply_crosshair(self) -> None:
+        if self.state != "selecting" or not self.windows:
+            return
+        for window in self.windows:
+            window.invalidateCursorRectsForView_(window.contentView())
         NSCursor.crosshairCursor().set()
 
+    def _remove_observers(self) -> None:
+        center = NSNotificationCenter.defaultCenter()
+        for token in self._observers:
+            center.removeObserver_(token)
+        self._observers = []
+
     def _close(self) -> None:
+        self._remove_observers()
         self.end_editing()
         for window in self.windows:
             window.orderOut_(None)
@@ -297,12 +355,21 @@ class CaptureSession:
             self._draw_annotating(view)
 
     def _draw_selecting(self, view: Any) -> None:
-        if view is not self.drag_view or self.drag_start is None:
+        """A light dim over the whole screen, so it is clear a capture has
+        started. The area being selected shows at full brightness."""
+        dragging = view is self.drag_view and self.drag_start is not None
+        rect = (
+            Rect.from_points(self.drag_start, self.drag_current) if dragging else None
+        )
+        dim = NSBezierPath.bezierPathWithRect_(_ns_rect(self._view_bounds(view)))
+        if rect is not None:
+            dim.appendBezierPathWithRect_(_ns_rect(rect))
+            dim.setWindingRule_(1)  # even-odd: everything except the selection
+        NSColor.colorWithWhite_alpha_(0, SELECTING_DIM).setFill()
+        dim.fill()
+        if rect is None:
             return
-        rect = Rect.from_points(self.drag_start, self.drag_current)
-        NSColor.colorWithWhite_alpha_(1, 0.18).setFill()
-        NSBezierPath.fillRect_(_ns_rect(rect))
-        NSColor.colorWithWhite_alpha_(0.4, 0.9).setStroke()
+        NSColor.colorWithWhite_alpha_(1, 0.9).setStroke()
         border = NSBezierPath.bezierPathWithRect_(_ns_rect(rect.inset(0.5, 0.5)))
         border.setLineWidth_(1)
         border.stroke()
@@ -334,7 +401,7 @@ class CaptureSession:
         dim = NSBezierPath.bezierPathWithRect_(_ns_rect(bounds))
         dim.appendBezierPathWithRect_(_ns_rect(sel))
         dim.setWindingRule_(1)  # even-odd: everything except the selection
-        NSColor.colorWithWhite_alpha_(0, 0.45).setFill()
+        NSColor.colorWithWhite_alpha_(0, ANNOTATING_DIM).setFill()
         dim.fill()
         NSColor.colorWithWhite_alpha_(1, 0.9).setStroke()
         border = NSBezierPath.bezierPathWithRect_(_ns_rect(sel.inset(-0.5, -0.5)))
@@ -434,7 +501,7 @@ class CaptureSession:
         if kind == "draw":
             rect = Rect.from_points(start, local)
             if h is None and max(rect.width, rect.height) > 3:
-                h = Highlight(self.shape, self.color, rect)
+                h = Highlight(self.tool.shape, self.color, rect)
                 self.highlights.append(h)
                 self.selected = h
                 self.selected_by_click = False
@@ -476,7 +543,7 @@ class CaptureSession:
             if h.rect.width < MIN_HIGHLIGHT or h.rect.height < MIN_HIGHLIGHT:
                 self.highlights.remove(h)
                 self.selected = None
-            else:
+            elif self.tool.with_comment:
                 self.begin_editing(h)
         elif kind == "draw" and self.click_adds_note:
             self._add_note(start)
@@ -486,7 +553,7 @@ class CaptureSession:
 
     def _add_note(self, at: Point) -> None:
         """A comment without a highlight, where the user clicked."""
-        h = Highlight(self.shape, self.color, Rect(at.x, at.y, 0, 0), note=True)
+        h = Highlight(self.tool.shape, self.color, Rect(at.x, at.y, 0, 0), note=True)
         self.highlights.append(h)
         self.selected = h
         self.selected_by_click = False
@@ -504,6 +571,14 @@ class CaptureSession:
                 and f.origin.y <= p.y <= f.origin.y + f.size.height
             ):
                 NSCursor.arrowCursor().set()
+                return
+        if self.field is not None:
+            f = self.field.frame()
+            if (
+                f.origin.x <= p.x <= f.origin.x + f.size.width
+                and f.origin.y <= p.y <= f.origin.y + f.size.height
+            ):
+                NSCursor.IBeamCursor().set()
                 return
         local = Point(p.x - self.selection.x, p.y - self.selection.y)
         if (
@@ -548,10 +623,11 @@ class CaptureSession:
         ):
             return False
         char = (event.charactersIgnoringModifiers() or "").lower()
+        with_comment = not event.modifierFlags() & NSEventModifierFlagShift
         if char == "r":
-            self.set_shape(Shape.RECTANGLE)
+            self.set_tool(Tool.of(Shape.RECTANGLE, with_comment))
         elif char in ("o", "c"):
-            self.set_shape(Shape.CIRCLE)
+            self.set_tool(Tool.of(Shape.CIRCLE, with_comment))
         elif char in ("1", "2", "3"):
             self.set_color([Color.RED, Color.GREEN, Color.BLUE][int(char) - 1])
         else:
@@ -570,9 +646,10 @@ class CaptureSession:
                 window.close()
                 self.windows.remove(window)
         self.views = [view]
+        view.window().invalidateCursorRectsForView_(view)
 
-        self.toolbar = Toolbar(self.set_shape, self.set_color, self.cancel, self.save)
-        self.toolbar.select(self.shape, self.color)
+        self.toolbar = Toolbar(self.set_tool, self.set_color, self.cancel, self.save)
+        self.toolbar.select(self.tool, self.color)
         self.toolbar.place(selection, self._view_bounds(view))
         view.addSubview_(self.toolbar.view)
         view.window().makeFirstResponder_(view)
@@ -581,21 +658,36 @@ class CaptureSession:
     def _select(self, h: Highlight) -> None:
         self.selected = h
         self.selected_by_click = True
-        self.shape, self.color = h.shape, h.color
+        self.tool = Tool.of(h.shape, h.note or bool(h.comment))
+        self.color = h.color
         if self.toolbar is not None:
-            self.toolbar.select(h.shape, h.color)
+            self.toolbar.select(self.tool, self.color)
 
     def _restyle_target(self) -> Highlight | None:
-        """The highlight a shape or color change applies to, if any."""
+        """The highlight a tool or color change applies to, if any."""
         h = self.selected
         if h is not None and (self.selected_by_click or self.editing is h):
             return h
         return None
 
-    def set_shape(self, shape: Shape) -> None:
-        self.shape = shape
-        if (h := self._restyle_target()) is not None:
-            h.shape = shape
+    def set_tool(self, tool: Tool) -> None:
+        """The tool for the next drag. The highlight being edited or a clicked
+        one takes its shape, and gains or loses its comment to match."""
+        self.tool = tool
+        h = self._restyle_target()
+        if h is not None and not h.note:
+            h.shape = tool.shape
+            # Keep it the target, so switching back applies to it too.
+            self.selected_by_click = True
+            if tool.with_comment and self.editing is not h:
+                h.comment = h.comment or self._hidden_comments.pop(id(h), "")
+                self.begin_editing(h)
+            elif not tool.with_comment:
+                if self.editing is h:
+                    self.end_editing()
+                if h.comment:
+                    self._hidden_comments[id(h)] = h.comment
+                h.comment = ""
         self._style_changed()
 
     def set_color(self, color: Color) -> None:
@@ -605,11 +697,11 @@ class CaptureSession:
             if self.field is not None and self.editing is h:
                 self.field.setTextColor_(ns_color(color.hex))
         self._style_changed()
+        self._on_color_change(color)
 
     def _style_changed(self) -> None:
         if self.toolbar is not None:
-            self.toolbar.select(self.shape, self.color)
-        self._on_style_change(self.shape, self.color)
+            self.toolbar.select(self.tool, self.color)
         if self.view is not None and self.field is None:
             self.view.window().makeFirstResponder_(self.view)
         self._redraw()
@@ -619,6 +711,10 @@ class CaptureSession:
     def begin_editing(self, h: Highlight) -> None:
         self.end_editing()
         self.editing = h
+        if not h.note and not self.tool.with_comment:
+            self.tool = Tool.of(h.shape, True)
+            if self.toolbar is not None:
+                self.toolbar.select(self.tool, self.color)
         field = NSTextField.alloc().initWithFrame_(NSZeroRect)
         field.setStringValue_(h.comment)
         field.setPlaceholderString_(PLACEHOLDER)
@@ -636,6 +732,9 @@ class CaptureSession:
         self._layout_field()
         self.view.addSubview_(field)
         self.view.window().makeFirstResponder_(field)
+        # Focusing selects all the text; put the caret at the end instead.
+        if (editor := field.currentEditor()) is not None:
+            editor.setSelectedRange_((len(field.stringValue()), 0))
         self._redraw()
 
     def _layout_field(self) -> None:
