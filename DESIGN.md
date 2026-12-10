@@ -41,7 +41,7 @@ Annotations must stay readable on any screenshot, including light and dark ones.
 ## Shape and line
 
 - **Rounded everything:** rounded corners on surfaces, round line caps and round joins on strokes. No sharp corners.
-- **Highlights look hand-drawn:** the circle tool draws a loop with a slight overlap, not a perfect geometric ring. Rectangles use rounded corners.
+- **Highlights look hand-drawn:** the circle tool draws a loop with a slight overlap, not a perfect geometric ring. Rectangles are the same gesture: one stroke with soft corners and a slight wobble, running a little past its start.
 - **Consistent stroke weight:** about 3% of the icon size in the icon (30 px at 1024 px). Annotation strokes should feel equally bold, thick enough to see at a glance.
 - **Tool icons:** the annotation toolbar shows each tool as its shape outline. Tools that open a comment show a small "abc" inside the outline; the plain tools are the outline alone. They are template images, so they follow the toolbar's text color.
 - **Soft depth:** surfaces get a soft drop shadow straight down. Avoid hard edges, bevels and heavy 3D effects.

@@ -4,6 +4,7 @@ from context_shot.core.annotations import (
     Color,
     Shape,
     Tool,
+    box_points,
     hex_to_rgb,
     hit_handle,
     hit_outline,
@@ -121,3 +122,22 @@ def test_tools_combine_shape_and_comment():
     assert Tool.CIRCLE_COMMENT.label == "Circle with comment"
     for tool in Tool:
         assert Tool.of(tool.shape, tool.with_comment) is tool
+
+
+def test_box_points_trace_the_rect_once_with_overlapping_ends():
+    points = box_points(RECT)
+    first, last = points[0], points[-1]
+    # Both ends are on the top edge, the start just outside and the end just
+    # inside, and the stroke runs on past where it started.
+    assert first.y < RECT.y < last.y
+    assert last.x > first.x
+    for p in points:
+        assert RECT.inset(-6, -6).contains(p)
+        assert not RECT.inset(6, 6).contains(p)
+    assert box_points(RECT) == points  # deterministic
+
+
+def test_box_points_handle_tiny_rects():
+    tiny = Rect(10, 10, 4, 4)
+    points = box_points(tiny)
+    assert all(tiny.inset(-2, -2).contains(p) for p in points)

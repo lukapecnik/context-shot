@@ -30,6 +30,7 @@ from context_shot.core.annotations import (
     BubblePlacement,
     Highlight,
     Shape,
+    box_points,
     handle_points,
     hex_to_rgb,
     loop_points,
@@ -90,16 +91,13 @@ def _set_soft_shadow(shadow_scale: float, blur: float = 3.0, alpha: float = 0.35
 def highlight_path(h: Highlight) -> Any:
     r = h.rect
     if h.shape is Shape.RECTANGLE:
-        radius = min(CORNER_RADIUS, r.width / 3, r.height / 3)
-        path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-            _ns_rect(r), radius, radius
-        )
+        points = box_points(r, CORNER_RADIUS)
     else:
         points = loop_points(r)
-        path = NSBezierPath.bezierPath()
-        path.moveToPoint_((points[0].x, points[0].y))
-        for p in points[1:]:
-            path.lineToPoint_((p.x, p.y))
+    path = NSBezierPath.bezierPath()
+    path.moveToPoint_((points[0].x, points[0].y))
+    for p in points[1:]:
+        path.lineToPoint_((p.x, p.y))
     path.setLineWidth_(STROKE_WIDTH)
     path.setLineCapStyle_(NSLineCapStyleRound)
     path.setLineJoinStyle_(NSLineJoinStyleRound)
